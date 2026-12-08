@@ -3,10 +3,10 @@ package harfbuzz
 import (
 	"testing"
 
-	td "github.com/go-text/typesetting-utils/harfbuzz"
 	"github.com/belluikit/typesetting/font"
 	"github.com/belluikit/typesetting/language"
 	tu "github.com/belluikit/typesetting/testutils"
+	td "github.com/go-text/typesetting-utils/harfbuzz"
 )
 
 // ported from harfbuzz/perf

@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"testing"
 
-	td "github.com/go-text/typesetting-utils/opentype"
 	tu "github.com/belluikit/typesetting/testutils"
+	td "github.com/go-text/typesetting-utils/opentype"
 )
 
 func TestWrite(t *testing.T) {

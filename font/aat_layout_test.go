@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"testing"
 
-	td "github.com/go-text/typesetting-utils/opentype"
 	"github.com/belluikit/typesetting/font/opentype/tables"
 	tu "github.com/belluikit/typesetting/testutils"
+	td "github.com/go-text/typesetting-utils/opentype"
 )
 
 func TestKern0(t *testing.T) {

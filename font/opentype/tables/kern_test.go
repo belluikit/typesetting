@@ -5,8 +5,8 @@ package tables
 import (
 	"testing"
 
-	td "github.com/go-text/typesetting-utils/opentype"
 	tu "github.com/belluikit/typesetting/testutils"
+	td "github.com/go-text/typesetting-utils/opentype"
 )
 
 func TestParseKern(t *testing.T) {

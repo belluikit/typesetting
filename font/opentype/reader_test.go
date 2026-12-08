@@ -7,8 +7,8 @@ import (
 	"math/rand"
 	"testing"
 
-	td "github.com/go-text/typesetting-utils/opentype"
 	tu "github.com/belluikit/typesetting/testutils"
+	td "github.com/go-text/typesetting-utils/opentype"
 )
 
 func TestParseCrashers(t *testing.T) {

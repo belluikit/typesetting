@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	td "github.com/go-text/typesetting-utils/harfbuzz"
 	"github.com/belluikit/typesetting/font"
 	ot "github.com/belluikit/typesetting/font/opentype"
 	tu "github.com/belluikit/typesetting/testutils"
+	td "github.com/go-text/typesetting-utils/harfbuzz"
 )
 
 // This is the main test suite for harfbuzz, which parses and runs

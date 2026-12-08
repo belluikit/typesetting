@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	td "github.com/go-text/typesetting-utils/opentype"
 	tu "github.com/belluikit/typesetting/testutils"
+	td "github.com/go-text/typesetting-utils/opentype"
 )
 
 func TestAATLookup4(t *testing.T) {

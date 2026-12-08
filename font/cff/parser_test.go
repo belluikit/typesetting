@@ -8,11 +8,11 @@ import (
 	"reflect"
 	"testing"
 
-	td "github.com/go-text/typesetting-utils/opentype"
 	psinterpreter "github.com/belluikit/typesetting/font/cff/interpreter"
 	ot "github.com/belluikit/typesetting/font/opentype"
 	"github.com/belluikit/typesetting/font/opentype/tables"
 	tu "github.com/belluikit/typesetting/testutils"
+	td "github.com/go-text/typesetting-utils/opentype"
 )
 
 func TestParseCFF(t *testing.T) {
