@@ -171,6 +171,7 @@ func TestNewFontLazyRetainsOnlyForColourGlyphs(t *testing.T) {
 		{"bitmap/NotoColorEmoji.ttf", true},        // CBDT
 		{"color/NotoColorEmoji-Regular.ttf", true}, // COLRv1 and glyf
 		{"color/CoralPixels-Regular.ttf", true},    // COLRv0 and glyf
+		{"toys/chromacheck-svg.ttf", false},        // SVG and glyf
 	} {
 		ld := readFontFile(t, tc.path)
 		ft, err := NewFontLazy(ld)
