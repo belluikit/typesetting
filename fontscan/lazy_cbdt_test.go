@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 
 	"github.com/belluikit/typesetting/font"
 	tu "github.com/belluikit/typesetting/testutils"
@@ -20,7 +21,12 @@ import (
 func TestLoadFromDiskKeepsCBDTOnDisk(t *testing.T) {
 	data, err := td.Files.ReadFile("bitmap/NotoColorEmoji.ttf")
 	tu.AssertNoErr(t, err)
-	path := filepath.Join(t.TempDir(), "NotoColorEmoji.ttf")
+	// Not t.TempDir: the face keeps the file open until a finalizer closes
+	// it, and Windows refuses to delete an open file.
+	dir, err := os.MkdirTemp("", "lazycbdt")
+	tu.AssertNoErr(t, err)
+	t.Cleanup(func() { removeOnceClosed(dir) })
+	path := filepath.Join(dir, "NotoColorEmoji.ttf")
 	tu.AssertNoErr(t, os.WriteFile(path, data, 0o600))
 	data = nil
 	fp := Footprint{Location: Location{File: path}}
@@ -41,4 +47,17 @@ func TestLoadFromDiskKeepsCBDTOnDisk(t *testing.T) {
 	bm, ok := face.GlyphData(gid).(font.GlyphBitmap)
 	tu.Assert(t, ok && bm.Format == font.PNG && bm.Width > 0)
 	runtime.KeepAlive(face)
+}
+
+// removeOnceClosed removes dir once the files in it are closed: after a
+// collection, the finalizer of a face's file closes it. It gives up after a
+// second, leaving the directory to the system's temp cleanup.
+func removeOnceClosed(dir string) {
+	for range 50 {
+		runtime.GC()
+		if os.RemoveAll(dir) == nil {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
 }
