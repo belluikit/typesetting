@@ -11,54 +11,10 @@ import (
 	"github.com/belluikit/typesetting/font/opentype/tables"
 )
 
-// sbix
-
-type sbix []tables.Strike
-
-func newSbix(table tables.Sbix) sbix { return table.Strikes }
-
-// chooseStrike selects the best match for the given resolution.
-// It returns nil only if the table is empty
-func (sb sbix) chooseStrike(xPpem, yPpem uint16) *tables.Strike {
-	if len(sb) == 0 {
-		return nil
-	}
-
-	request := maxu16(xPpem, yPpem)
-	if request == 0 {
-		request = math.MaxUint16 // choose largest strike
-	}
-
-	var (
-		bestIndex = 0
-		bestPpem  = sb[0].Ppem
-	)
-	for i, s := range sb {
-		ppem := s.Ppem
-		if request <= ppem && ppem < bestPpem || request > bestPpem && ppem > bestPpem {
-			bestIndex = i
-			bestPpem = ppem
-		}
-	}
-	return &sb[bestIndex]
-}
-
-func (sb sbix) availableSizes(horizontal *tables.Hhea, avgWidth, upem uint16) []BitmapSize {
-	out := make([]BitmapSize, 0, len(sb))
-	for _, size := range sb {
-		v := strikeSizeMetrics(size, horizontal, avgWidth, upem)
-		// only use strikes with valid PPEM values
-		if v.XPpem == 0 || v.YPpem == 0 {
-			continue
-		}
-		out = append(out, v)
-	}
-	return out
-}
-
-func strikeSizeMetrics(b tables.Strike, hori *tables.Hhea, avgWidth, upem uint16) (out BitmapSize) {
-	out.XPpem, out.YPpem = b.Ppem, b.Ppem
-	out.Height = mulDiv(uint16(hori.Ascender-hori.Descender+hori.LineGap), b.Ppem, upem)
+// strikeSizeMetrics returns the size of an sbix strike of [ppem].
+func strikeSizeMetrics(ppem uint16, hori *tables.Hhea, avgWidth, upem uint16) (out BitmapSize) {
+	out.XPpem, out.YPpem = ppem, ppem
+	out.Height = mulDiv(uint16(hori.Ascender-hori.Descender+hori.LineGap), ppem, upem)
 
 	inferBitmapWidth(&out, avgWidth, upem)
 

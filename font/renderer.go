@@ -122,7 +122,7 @@ func (sb sbix) glyphData(gid gID, xPpem, yPpem uint16) (GlyphBitmap, error) {
 		return GlyphBitmap{}, errEmptySbixTable
 	}
 
-	glyph := strikeGlyph(st, gid, 0)
+	glyph := sb.glyph(st, gid, 0)
 	if glyph.GraphicType == 0 {
 		return GlyphBitmap{}, fmt.Errorf("no glyph %d in 'sbix' table for resolution (%d, %d)", gid, xPpem, yPpem)
 	}

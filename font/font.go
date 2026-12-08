@@ -191,12 +191,35 @@ type Font struct {
 
 	upem    uint16 // cached value
 	nGlyphs int
+
+	retainsResource bool // see [Font.RetainsResource]
 }
 
 // NewFont loads all the font tables, sanitizing them.
 // An error is returned only when required tables 'cmap', 'head', 'maxp' are invalid (or missing).
 // More control on errors is available by using package [tables].
-func NewFont(ld *ot.Loader) (*Font, error) {
+//
+// The font keeps what it needs in memory, so the loader's resource may be
+// closed once NewFont returns. See [NewFontLazy] for a font that does not.
+func NewFont(ld *ot.Loader) (*Font, error) { return newFont(ld, false) }
+
+// NewFontLazy is like [NewFont], except that the glyph images of an 'sbix'
+// table are not read when the font is loaded: each one is read from the
+// loader's resource when its glyph is drawn or measured. For a colour emoji
+// font this keeps a few hundred kilobytes in memory rather than the whole
+// table, which is about 190 MB for Apple Color Emoji.
+//
+// When [Font.RetainsResource] reports true, the resource must therefore stay
+// readable for as long as the font is used. Otherwise nothing is read from it
+// after loading, and it may be closed as with NewFont.
+func NewFontLazy(ld *ot.Loader) (*Font, error) { return newFont(ld, true) }
+
+// RetainsResource reports whether the font reads glyph data from the
+// resource it was loaded from after loading. Only a font built by
+// [NewFontLazy] with an uncompressed 'sbix' table does.
+func (f *Font) RetainsResource() bool { return f.retainsResource }
+
+func newFont(ld *ot.Loader, lazy bool) (*Font, error) {
 	var (
 		out Font
 		err error
@@ -262,9 +285,7 @@ func NewFont(ld *ot.Loader) (*Font, error) {
 
 	out.bitmap = selectBitmapTable(ld)
 
-	raw, _ = ld.RawTable(ot.MustNewTag("sbix"))
-	sbix, _, _ := tables.ParseSbix(raw, out.nGlyphs)
-	out.sbix = newSbix(sbix)
+	out.sbix, out.retainsResource = loadSbixTable(ld, out.nGlyphs, lazy)
 
 	out.cff, _ = loadCff(ld, out.nGlyphs)
 	out.cff2, _ = loadCff2(ld, out.nGlyphs, len(out.fvar))

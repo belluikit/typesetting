@@ -357,17 +357,17 @@ func (f *Font) getExtentsFromBitmap(glyph gID, xPpem, yPpem uint16) (GlyphExtent
 
 func (f *Font) getExtentsFromSbix(glyph gID, xPpem, yPpem uint16) (GlyphExtents, bool) {
 	strike := f.sbix.chooseStrike(xPpem, yPpem)
-	if strike == nil || strike.Ppem == 0 {
+	if strike == nil || strike.ppem == 0 {
 		return GlyphExtents{}, false
 	}
-	data := strikeGlyph(strike, glyph, 0)
+	data := f.sbix.glyph(strike, glyph, 0)
 	if data.GraphicType == 0 {
 		return GlyphExtents{}, false
 	}
 	extents, ok := bitmapGlyphExtents(data)
 
 	/* convert to font units. */
-	scale := float32(f.upem) / float32(strike.Ppem)
+	scale := float32(f.upem) / float32(strike.ppem)
 	extents.XBearing *= scale
 	extents.YBearing *= scale
 	extents.Width *= scale
