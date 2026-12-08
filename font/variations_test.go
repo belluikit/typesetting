@@ -182,10 +182,8 @@ func TestInvalidGVAR(t *testing.T) {
 	head, _, _ := LoadHeadTable(ld, nil)
 	raw, _ := ld.RawTable(ot.MustNewTag("maxp"))
 	maxp, _, _ := tables.ParseMaxp(raw)
-	raw, _ = ld.RawTable(ot.MustNewTag("glyf"))
-	locaRaw, _ := ld.RawTable(ot.MustNewTag("loca"))
-	loca, _ := tables.ParseLoca(locaRaw, int(maxp.NumGlyphs), head.IndexToLocFormat == 1)
-	glyf, _ := tables.ParseGlyf(raw, loca)
+	glyf, _ := loadGlyf(ld, int(maxp.NumGlyphs), head.IndexToLocFormat == 1, false)
+	tu.Assert(t, glyf.numGlyphs() != 0)
 
 	raw, err = ld.RawTable(ot.MustNewTag("gvar"))
 	tu.AssertNoErr(t, err)

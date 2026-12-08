@@ -152,7 +152,7 @@ type Font struct {
 	post post         // optional
 	svg  svg          // optional
 
-	glyf   tables.Glyf
+	glyf   glyf
 	hmtx   tables.Hmtx
 	vmtx   tables.Vmtx
 	bitmap bitmap
@@ -203,16 +203,20 @@ type Font struct {
 // closed once NewFont returns. See [NewFontLazy] for a font that does not.
 func NewFont(ld *ot.Loader) (*Font, error) { return newFont(ld, false) }
 
-// NewFontLazy is like [NewFont], except that the glyph images of the bitmap
-// tables ('sbix', 'CBDT', 'EBDT', 'bdat') are not read when the font is
-// loaded: each one is read from the loader's resource when its glyph is
-// drawn or measured. For a colour emoji font this keeps a few hundred
-// kilobytes in memory rather than the whole table, which is about 190 MB for
-// Apple Color Emoji and 10 MB for Noto Color Emoji.
+// NewFontLazy is like [NewFont], except that the glyph data of colour fonts
+// is not read when the font is loaded: each glyph's is read from the
+// loader's resource when the glyph is drawn or measured. That is the images
+// of the bitmap tables ('sbix', 'CBDT', 'EBDT', 'bdat') and, for a font with
+// a 'COLR' table, the outlines of its 'glyf' table, which are the layers of
+// its colour glyphs. For a colour emoji font this keeps a few hundred
+// kilobytes in memory rather than these tables, which are about 190 MB for
+// Apple Color Emoji, 10 MB for Noto Color Emoji and 4.7 MB for Segoe UI
+// Emoji.
 //
-// The records are not parsed at load either, only checked to lie in the
-// table, so a record NewFont would refuse, and with it the whole table, only
-// leaves its glyph without an image here.
+// The records are not parsed at load either, and neither are the paints of a
+// 'COLR' table, so a record or paint NewFont would refuse, and with it the
+// whole table, only leaves its glyph without an image, an outline or colour
+// data here.
 //
 // When [Font.RetainsResource] reports true, the resource must therefore stay
 // readable for as long as the font is used. Otherwise nothing is read from it
@@ -221,8 +225,9 @@ func NewFontLazy(ld *ot.Loader) (*Font, error) { return newFont(ld, true) }
 
 // RetainsResource reports whether the font reads glyph data from the
 // resource it was loaded from after loading. Only a font built by
-// [NewFontLazy] with an uncompressed bitmap table ('sbix', 'CBDT', 'EBDT',
-// 'bdat') does.
+// [NewFontLazy] does, when it has an uncompressed bitmap table ('sbix',
+// 'CBDT', 'EBDT', 'bdat'), or a 'COLR' table and an uncompressed 'glyf'
+// table.
 func (f *Font) RetainsResource() bool { return f.retainsResource }
 
 func newFont(ld *ot.Loader, lazy bool) (*Font, error) {
@@ -282,18 +287,13 @@ func newFont(ld *ot.Loader, lazy bool) (*Font, error) {
 
 	out.upem = out.head.Upem()
 
-	raw, _ = ld.RawTable(ot.MustNewTag("glyf"))
-	locaRaw, _ := ld.RawTable(ot.MustNewTag("loca"))
-	loca, err := tables.ParseLoca(locaRaw, out.nGlyphs, out.head.IndexToLocFormat == 1)
-	if err == nil { // ParseGlyf panics if len(loca) == 0
-		out.glyf, _ = tables.ParseGlyf(raw, loca)
-	}
+	var glyfRetains, bitmapRetains bool
+	out.glyf, glyfRetains = loadGlyf(ld, out.nGlyphs, out.head.IndexToLocFormat == 1, lazy)
 
-	var bitmapRetains bool
 	out.bitmap, bitmapRetains = selectBitmapTable(ld, lazy)
 
 	out.sbix, out.retainsResource = loadSbixTable(ld, out.nGlyphs, lazy)
-	out.retainsResource = out.retainsResource || bitmapRetains
+	out.retainsResource = out.retainsResource || bitmapRetains || glyfRetains
 
 	out.cff, _ = loadCff(ld, out.nGlyphs)
 	out.cff2, _ = loadCff2(ld, out.nGlyphs, len(out.fvar))
@@ -313,7 +313,7 @@ func newFont(ld *ot.Loader, lazy bool) (*Font, error) {
 	if lazy {
 		parseCOLR = tables.ParseCOLRUnchecked
 	}
-	raw, _ = ld.RawTable(ot.MustNewTag("COLR"))
+	raw, _ = ld.RawTable(tagCOLR)
 	if colr, err := parseCOLR(raw); err == nil {
 		out.COLR = &colr
 		// color table without CPAL is broken
@@ -341,7 +341,9 @@ func newFont(ld *ot.Loader, lazy bool) (*Font, error) {
 
 		raw, _ = ld.RawTable(ot.MustNewTag("gvar"))
 		gvar, _, _ := tables.ParseGvar(raw)
-		out.gvar, _ = newGvar(gvar, out.glyf)
+		// every glyph's point count, read from memory rather than one
+		// read of the resource per glyph
+		out.gvar, _ = newGvar(gvar, out.glyf.inMemory(ld))
 
 		raw, _ = ld.RawTable(ot.MustNewTag("HVAR"))
 		hvar, _, err := tables.ParseHVAR(raw)

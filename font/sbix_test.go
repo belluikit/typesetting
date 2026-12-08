@@ -156,21 +156,30 @@ func TestSbixLazyFileMatchesEager(t *testing.T) {
 	}
 }
 
-// A lazy font holds on to its resource only for glyph images it reads on
-// demand: sbix (above) and CBDT/EBDT, never for outlines.
-func TestNewFontLazyRetainsOnlyForBitmapGlyphs(t *testing.T) {
-	ld := readFontFile(t, "common/Roboto-BoldItalic.ttf")
-	ft, err := NewFontLazy(ld)
-	tu.AssertNoErr(t, err)
-	tu.Assert(t, !ft.RetainsResource())
-
-	ld = readFontFile(t, "bitmap/NotoColorEmoji.ttf")
-	ft, err = NewFontLazy(ld)
-	tu.AssertNoErr(t, err)
-	tu.Assert(t, ft.RetainsResource())
-	ft, err = NewFont(ld)
-	tu.AssertNoErr(t, err)
-	tu.Assert(t, !ft.RetainsResource())
+// A lazy font holds on to its resource only for the glyph data of a colour
+// font: the images of sbix (above) and CBDT/EBDT, and the outlines of a
+// 'COLR' font, which are its colour glyphs' layers (#9). Never for the
+// outlines of a text font, so that a text font loaded lazily needs no open
+// file.
+func TestNewFontLazyRetainsOnlyForColourGlyphs(t *testing.T) {
+	for _, tc := range []struct {
+		path    string
+		retains bool
+	}{
+		{"common/Roboto-BoldItalic.ttf", false},    // glyf
+		{"common/NotoSansArabic.ttf", false},       // glyf, gvar
+		{"bitmap/NotoColorEmoji.ttf", true},        // CBDT
+		{"color/NotoColorEmoji-Regular.ttf", true}, // COLRv1 and glyf
+		{"color/CoralPixels-Regular.ttf", true},    // COLRv0 and glyf
+	} {
+		ld := readFontFile(t, tc.path)
+		ft, err := NewFontLazy(ld)
+		tu.AssertNoErr(t, err)
+		tu.AssertC(t, ft.RetainsResource() == tc.retains, tc.path)
+		ft, err = NewFont(ld)
+		tu.AssertNoErr(t, err)
+		tu.AssertC(t, !ft.RetainsResource(), tc.path)
+	}
 }
 
 // buildSbix returns an 'sbix' table with one strike at offset
