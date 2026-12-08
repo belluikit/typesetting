@@ -124,23 +124,33 @@ func (fp *Footprint) loadFromDisk() (*font.Face, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer file.Close()
 
 	loaders, err := ot.NewLoaders(file)
 	if err != nil {
+		file.Close()
 		return nil, err
 	}
 
 	if index := int(location.Index); len(loaders) <= index {
+		file.Close()
 		// this should only happen if the font file as changed
 		// since the last scan (very unlikely)
 		return nil, fmt.Errorf("invalid font index in collection: %d >= %d", index, len(loaders))
 	}
 
-	ft, err := font.NewFont(loaders[location.Index])
+	// Lazily, so that a colour emoji font reads the image of a glyph when it
+	// is drawn rather than its whole 'sbix' table now (#7).
+	ft, err := font.NewFontLazy(loaders[location.Index])
 	if err != nil {
+		file.Close()
 		return nil, fmt.Errorf("reading font at %s: %s", location.File, err)
 	}
+	if !ft.RetainsResource() {
+		file.Close()
+	}
+	// Otherwise the face reads from file for as long as it is used: the
+	// FontMap caches it, and the file is closed by its finalizer once the
+	// face is unreachable.
 
 	return font.NewFace(ft), nil
 }
