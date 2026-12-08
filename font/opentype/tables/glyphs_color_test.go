@@ -1,6 +1,8 @@
 package tables
 
 import (
+	"bytes"
+	"encoding/binary"
 	"testing"
 
 	tu "github.com/belluikit/typesetting/testutils"
@@ -72,6 +74,35 @@ func TestCOLR(t *testing.T) {
 	tu.Assert(t, len(asLayers) == 11)
 	tu.Assert(t, asLayers[0].PaletteIndex == 4)
 	tu.Assert(t, asLayers[10].PaletteIndex == 11)
+}
+
+// The lists of a COLRv1 table are kept as bytes (#9), so their counts are
+// checked against the table at load, and Resolve checks the layer range.
+func TestCOLRListBounds(t *testing.T) {
+	ft := readFontFile(t, "color/NotoColorEmoji-Regular.ttf")
+	src := readTable(t, ft, "COLR")
+	colr, err := ParseCOLR(src)
+	tu.AssertNoErr(t, err)
+
+	count := uint32(colr.LayerList.count())
+	_, err = colr.LayerList.Resolve(PaintColrLayers{NumLayers: 1, FirstLayerIndex: count})
+	tu.Assert(t, err != nil)
+	_, err = colr.LayerList.Resolve(PaintColrLayers{NumLayers: 255, FirstLayerIndex: 0xFFFFFFFF})
+	tu.Assert(t, err != nil)
+	layers, err := colr.LayerList.Resolve(PaintColrLayers{NumLayers: 1, FirstLayerIndex: count - 1})
+	tu.AssertNoErr(t, err)
+	tu.Assert(t, len(layers) == 1 && layers[0] != nil)
+
+	// a count past the end of the table refuses it, in both parsers
+	for _, field := range []int{14, 18} { // Offset32 to BaseGlyphList, LayerList
+		bad := bytes.Clone(src)
+		list := binary.BigEndian.Uint32(bad[field:])
+		binary.BigEndian.PutUint32(bad[list:], uint32(len(bad)))
+		_, err = ParseCOLR(bad)
+		tu.Assert(t, err != nil)
+		_, err = ParseCOLRUnchecked(bad)
+		tu.Assert(t, err != nil)
+	}
 }
 
 func TestCPAL(t *testing.T) {
