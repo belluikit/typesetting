@@ -208,6 +208,9 @@ type footprintScanner struct {
 
 	dst systemFontsIndex // accumulated footprints
 
+	reused    int  // files taken from previousIndex unchanged
+	rescanned bool // a file was scanned: it is new, or changed since previousIndex
+
 	// used to reduce allocations
 	scanBuffer
 }
@@ -234,8 +237,10 @@ func (fa *footprintScanner) consume(path string, info os.FileInfo) error {
 		// we already have an up to date scan of the file:
 		// skip the scan and add the current footprints
 		fa.dst = append(fa.dst, indexedFile)
+		fa.reused++
 		return nil
 	}
+	fa.rescanned = true
 
 	// do the actual scan
 
@@ -287,6 +292,14 @@ func (fa *footprintScanner) consume(path string, info os.FileInfo) error {
 // already present in `currentIndex` and up to date, and directly duplicating
 // the footprint in `currentIndex`
 func scanFontFootprints(logger Logger, currentIndex systemFontsIndex, dirs ...string) (systemFontsIndex, error) {
+	index, _, err := rescanFontFootprints(logger, currentIndex, dirs...)
+	return index, err
+}
+
+// rescanFontFootprints is [scanFontFootprints], and also reports whether the
+// index differs from currentIndex: a file was added, changed or removed, or
+// there was no currentIndex to start from.
+func rescanFontFootprints(logger Logger, currentIndex systemFontsIndex, dirs ...string) (systemFontsIndex, bool, error) {
 	// keep track of visited dirs to avoid double inclusions,
 	// for instance with symbolic links
 	visited := make(map[string]bool)
@@ -295,8 +308,9 @@ func scanFontFootprints(logger Logger, currentIndex systemFontsIndex, dirs ...st
 	for _, dir := range dirs {
 		err := accu.scanDirectory(logger, dir, visited)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 	}
-	return accu.dst, nil
+	changed := len(accu.previousIndex) == 0 || accu.rescanned || accu.reused != len(accu.previousIndex)
+	return accu.dst, changed, nil
 }
