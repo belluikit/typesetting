@@ -58,10 +58,8 @@ func assertDrawsColour(t *testing.T, face *font.Face, r rune) {
 
 // A face fontscan loads for the COLRv1 build of Noto Color Emoji keeps its
 // paints as the table's bytes rather than as a parsed graph four times their
-// size, and its outlines on disk, and still draws an emoji (#9).
-//
-// This build also has a 19.4 MB 'SVG ' table, which a face still keeps whole
-// (#10), so it is left out of the bound: the rest kept 20.2 MB.
+// size, and its outlines (#9) and its 19.4 MB of SVG documents (#10) on disk,
+// and still draws an emoji. It kept 38.8 MB.
 func TestLoadFromDiskKeepsCOLRPaintsAsBytes(t *testing.T) {
 	data, err := td.Files.ReadFile("color/NotoColorEmoji-Regular.ttf")
 	tu.AssertNoErr(t, err)
@@ -74,11 +72,9 @@ func TestLoadFromDiskKeepsCOLRPaintsAsBytes(t *testing.T) {
 	tu.AssertNoErr(t, os.WriteFile(path, data, 0o600))
 	data = nil
 
-	const svgTable = 19455183
 	face, kept, err := heapKeptByFace(t, path)
 	tu.AssertNoErr(t, err)
-	t.Logf("without the 'SVG ' table: %.2f MB", float64(kept-svgTable)/(1<<20))
-	tu.Assert(t, kept-svgTable < 4<<20)
+	tu.Assert(t, kept < 4<<20)
 	assertDrawsColour(t, face, 0x1F600) // 😀
 	runtime.KeepAlive(face)
 }

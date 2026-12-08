@@ -302,9 +302,9 @@ func newFont(ld *ot.Loader, lazy bool) (*Font, error) {
 	post, _, _ := tables.ParsePost(raw)
 	out.post, _ = newPost(post)
 
-	raw, _ = ld.RawTable(ot.MustNewTag("SVG "))
-	svg, _, _ := tables.ParseSVG(raw)
-	out.svg, _ = newSvg(svg)
+	// a lazy colour font reads its SVG documents from the resource it
+	// already reads from; any other face keeps the table in memory (#10)
+	out.svg = loadSvgTable(ld, lazy && out.retainsResource)
 
 	// The table is kept as bytes, and a glyph's paints are parsed when it is
 	// drawn (#9). NewFont parses them all once here, to refuse the table if
