@@ -203,11 +203,16 @@ type Font struct {
 // closed once NewFont returns. See [NewFontLazy] for a font that does not.
 func NewFont(ld *ot.Loader) (*Font, error) { return newFont(ld, false) }
 
-// NewFontLazy is like [NewFont], except that the glyph images of an 'sbix'
-// table are not read when the font is loaded: each one is read from the
-// loader's resource when its glyph is drawn or measured. For a colour emoji
-// font this keeps a few hundred kilobytes in memory rather than the whole
-// table, which is about 190 MB for Apple Color Emoji.
+// NewFontLazy is like [NewFont], except that the glyph images of the bitmap
+// tables ('sbix', 'CBDT', 'EBDT', 'bdat') are not read when the font is
+// loaded: each one is read from the loader's resource when its glyph is
+// drawn or measured. For a colour emoji font this keeps a few hundred
+// kilobytes in memory rather than the whole table, which is about 190 MB for
+// Apple Color Emoji and 10 MB for Noto Color Emoji.
+//
+// The records are not parsed at load either, only checked to lie in the
+// table, so a record NewFont would refuse, and with it the whole table, only
+// leaves its glyph without an image here.
 //
 // When [Font.RetainsResource] reports true, the resource must therefore stay
 // readable for as long as the font is used. Otherwise nothing is read from it
@@ -216,7 +221,8 @@ func NewFontLazy(ld *ot.Loader) (*Font, error) { return newFont(ld, true) }
 
 // RetainsResource reports whether the font reads glyph data from the
 // resource it was loaded from after loading. Only a font built by
-// [NewFontLazy] with an uncompressed 'sbix' table does.
+// [NewFontLazy] with an uncompressed bitmap table ('sbix', 'CBDT', 'EBDT',
+// 'bdat') does.
 func (f *Font) RetainsResource() bool { return f.retainsResource }
 
 func newFont(ld *ot.Loader, lazy bool) (*Font, error) {
@@ -283,9 +289,11 @@ func newFont(ld *ot.Loader, lazy bool) (*Font, error) {
 		out.glyf, _ = tables.ParseGlyf(raw, loca)
 	}
 
-	out.bitmap = selectBitmapTable(ld)
+	var bitmapRetains bool
+	out.bitmap, bitmapRetains = selectBitmapTable(ld, lazy)
 
 	out.sbix, out.retainsResource = loadSbixTable(ld, out.nGlyphs, lazy)
+	out.retainsResource = out.retainsResource || bitmapRetains
 
 	out.cff, _ = loadCff(ld, out.nGlyphs)
 	out.cff2, _ = loadCff2(ld, out.nGlyphs, len(out.fvar))
@@ -511,24 +519,17 @@ func LoadHeadTable(ld *ot.Loader, buffer []byte) (tables.Head, []byte, error) {
 	return out, buffer, err
 }
 
-// return nil if no table is valid (or present)
-func selectBitmapTable(ld *ot.Loader) bitmap {
-	color, err := loadBitmap(ld, ot.MustNewTag("CBLC"), ot.MustNewTag("CBDT"))
-	if err == nil {
-		return color
+// return nil if no table is valid (or present). With lazy, glyph records are
+// read on demand from the font's resource, and retains reports whether the
+// table returned does so.
+func selectBitmapTable(ld *ot.Loader, lazy bool) (_ bitmap, retains bool) {
+	for _, tags := range [...][2]string{{"CBLC", "CBDT"}, {"EBLC", "EBDT"}, {"bloc", "bdat"}} {
+		bt, retains, err := loadBitmap(ld, ot.MustNewTag(tags[0]), ot.MustNewTag(tags[1]), lazy)
+		if err == nil {
+			return bt, retains
+		}
 	}
-
-	gray, err := loadBitmap(ld, ot.MustNewTag("EBLC"), ot.MustNewTag("EBDT"))
-	if err == nil {
-		return gray
-	}
-
-	apple, err := loadBitmap(ld, ot.MustNewTag("bloc"), ot.MustNewTag("bdat"))
-	if err == nil {
-		return apple
-	}
-
-	return nil
+	return nil, false
 }
 
 // return nil if the table is missing or invalid

@@ -86,6 +86,10 @@ func strikeDigests(t *testing.T, path string, load func(*ot.Loader) (*Font, erro
 					if img != nil && len(img.image) > 0 {
 						rows = append(rows, row{gid, img})
 					}
+					// Extents read only a record's metrics: they must agree.
+					if m, ok := sub.metrics(gid); img != nil && (!ok || m != img.metrics) {
+						t.Errorf("%s face %d strike %d glyph %d: metrics %v, %v; the record has %v", path, face, si, gid, m, ok, img.metrics)
+					}
 					if gid == ^gID(0) {
 						break
 					}
@@ -118,7 +122,7 @@ func TestBitmapGlyphsMatchFontTools(t *testing.T) {
 	for _, load := range []struct {
 		name string
 		fn   func(*ot.Loader) (*Font, error)
-	}{{"NewFont", NewFont}} {
+	}{{"NewFont", NewFont}, {"NewFontLazy", NewFontLazy}} {
 		for _, path := range fonts {
 			got := strikeDigests(t, path, load.fn)
 			if strings.Join(got, "\n") != strings.Join(byFont[path], "\n") {

@@ -139,7 +139,7 @@ func (fp *Footprint) loadFromDisk() (*font.Face, error) {
 	}
 
 	// Lazily, so that a colour emoji font reads the image of a glyph when it
-	// is drawn rather than its whole 'sbix' table now (#7).
+	// is drawn rather than its whole bitmap table ('sbix', 'CBDT') now (#7).
 	ft, err := font.NewFontLazy(loaders[location.Index])
 	if err != nil {
 		file.Close()

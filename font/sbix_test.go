@@ -156,9 +156,19 @@ func TestSbixLazyFileMatchesEager(t *testing.T) {
 	}
 }
 
-func TestNewFontLazyRetainsOnlyForSbix(t *testing.T) {
+// A lazy font holds on to its resource only for glyph images it reads on
+// demand: sbix (above) and CBDT/EBDT, never for outlines.
+func TestNewFontLazyRetainsOnlyForBitmapGlyphs(t *testing.T) {
 	ld := readFontFile(t, "common/Roboto-BoldItalic.ttf")
 	ft, err := NewFontLazy(ld)
+	tu.AssertNoErr(t, err)
+	tu.Assert(t, !ft.RetainsResource())
+
+	ld = readFontFile(t, "bitmap/NotoColorEmoji.ttf")
+	ft, err = NewFontLazy(ld)
+	tu.AssertNoErr(t, err)
+	tu.Assert(t, ft.RetainsResource())
+	ft, err = NewFont(ld)
 	tu.AssertNoErr(t, err)
 	tu.Assert(t, !ft.RetainsResource())
 }

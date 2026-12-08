@@ -334,15 +334,15 @@ func (f *Font) getExtentsFromBitmap(glyph gID, xPpem, yPpem uint16) (GlyphExtent
 	if subtable == nil {
 		return GlyphExtents{}, false
 	}
-	image := subtable.image(glyph)
-	if image == nil {
+	metrics, ok := subtable.metrics(glyph)
+	if !ok {
 		return GlyphExtents{}, false
 	}
 	extents := GlyphExtents{
-		XBearing: float32(image.metrics.BearingX),
-		YBearing: float32(image.metrics.BearingY),
-		Width:    float32(image.metrics.Width),
-		Height:   -float32(image.metrics.Height),
+		XBearing: float32(metrics.BearingX),
+		YBearing: float32(metrics.BearingY),
+		Width:    float32(metrics.Width),
+		Height:   -float32(metrics.Height),
 	}
 
 	/* convert to font units. */
