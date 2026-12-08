@@ -9,6 +9,7 @@ import (
 	"hash"
 	"io/fs"
 	"os"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -26,6 +27,12 @@ import (
 // d15f11c, wrote it, so the faces now reading glyphs on demand must give what
 // that code gave (#9). TYPESETTING_PRINT_GLYPH_DIGESTS=1 prints the lines the
 // current code computes, in this format.
+//
+// Five lines, of variable fonts away from their default coordinates, differ
+// in the last bits of some coordinates between arm64 and amd64, whose
+// floating-point arithmetic Go may compile differently (fused multiply-add):
+// they are given for each, prefixed by GOARCH, as the same code computes
+// them there.
 const glyphDigests = `
 bitmap/IBM3161-bitmap.otb default 57092 0 0 e7ed82f6d80dc14e
 bitmap/cherry-10-r.otb default 192 192 0 37efe347531739d3
@@ -36,13 +43,16 @@ collections/msgothic.ttc default 22213 22213 0 44b0566a9e8fe2f8
 color/CoralPixels-Regular.ttf default 5940 5940 335 b7fb2b56ad998779
 color/NotoColorEmoji-Regular.ttf default 39775 39775 3845 b8672e7212bb6ce6
 common/Commissioner-VF.ttf default 1123 1123 0 2b7d5b9ab243e0d2
-common/Commissioner-VF.ttf max 1123 1123 0 22377caa19c30c27
-common/Commissioner-VF.ttf half-min 1123 1123 0 4a9a11100af01915
+arm64 common/Commissioner-VF.ttf max 1123 1123 0 22377caa19c30c27
+amd64 common/Commissioner-VF.ttf max 1123 1123 0 cc97469bf76d6c52
+arm64 common/Commissioner-VF.ttf half-min 1123 1123 0 4a9a11100af01915
+amd64 common/Commissioner-VF.ttf half-min 1123 1123 0 1a928f0224bf358e
 common/DejaVuSans.ttf default 6253 6253 0 c3769c8762db40a6
 common/DejaVuSansMono.ttf default 3377 3377 0 048e6b63f01b07ec
 common/Estedad-VF.ttf default 545 545 0 f9a82652f6dda517
 common/Estedad-VF.ttf max 545 545 0 f82cc96ea0a2b589
-common/Estedad-VF.ttf half-min 545 545 0 4e2044a8af5b7947
+arm64 common/Estedad-VF.ttf half-min 545 545 0 4e2044a8af5b7947
+amd64 common/Estedad-VF.ttf half-min 545 545 0 c3f178a0ca00e0e4
 common/FreeSerif.ttf default 8995 8995 0 9929bc022469ac42
 common/Go-Mono-Bold-Italic.ttf default 666 666 0 7a471492da1a3cd3
 common/LiberationMono-Italic.ttf default 674 674 0 b468d45c374de2f6
@@ -50,8 +60,10 @@ common/Mada-VF.ttf default 529 529 0 4cf1f9ce9394e7b3
 common/Mada-VF.ttf max 529 529 0 f6c7cd9b428f86da
 common/Mada-VF.ttf half-min 529 529 0 ac5519b16c329ed9
 common/NotoSansArabic.ttf default 1637 1637 0 b1c1210aaafb634b
-common/NotoSansArabic.ttf max 1637 1637 0 01265c86b6e1167e
-common/NotoSansArabic.ttf half-min 1637 1637 0 fd3e2af0f8f5d788
+arm64 common/NotoSansArabic.ttf max 1637 1637 0 01265c86b6e1167e
+amd64 common/NotoSansArabic.ttf max 1637 1637 0 5e9a29cfea991699
+arm64 common/NotoSansArabic.ttf half-min 1637 1637 0 fd3e2af0f8f5d788
+amd64 common/NotoSansArabic.ttf half-min 1637 1637 0 edce4af546223d48
 common/NotoSansMongolian-Regular.ttf default 1887 1887 0 c7e5bdc4935eda76
 common/NotoSansSymbols-Regular-Subsetted.ttf default 4825 4825 0 0db7a928a1509e50
 common/Roboto-BoldItalic.ttf default 3359 3359 0 729d8497b405b158
@@ -250,8 +262,17 @@ func glyphDigestLines(t *testing.T, path string, load func(*ot.Loader) (*Font, e
 // Every glyph of every 'glyf' and 'COLR' test font gives what it gave when
 // both tables were parsed up front, through both constructors (#9).
 func TestGlyphsMatchUpFrontParse(t *testing.T) {
+	if runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64" {
+		t.Skipf("no reference for %s", runtime.GOARCH)
+	}
 	want := map[string]bool{}
 	for _, line := range strings.Split(strings.TrimSpace(glyphDigests), "\n") {
+		if arch, rest, ok := strings.Cut(line, " "); ok && (arch == "amd64" || arch == "arm64") {
+			if arch != runtime.GOARCH {
+				continue
+			}
+			line = rest
+		}
 		want[line] = true
 	}
 	print := os.Getenv("TYPESETTING_PRINT_GLYPH_DIGESTS") != ""
