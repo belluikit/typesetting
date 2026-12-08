@@ -306,8 +306,15 @@ func newFont(ld *ot.Loader, lazy bool) (*Font, error) {
 	svg, _, _ := tables.ParseSVG(raw)
 	out.svg, _ = newSvg(svg)
 
+	// The table is kept as bytes, and a glyph's paints are parsed when it is
+	// drawn (#9). NewFont parses them all once here, to refuse the table if
+	// one is malformed, as it did when it kept them parsed.
+	parseCOLR := tables.ParseCOLR
+	if lazy {
+		parseCOLR = tables.ParseCOLRUnchecked
+	}
 	raw, _ = ld.RawTable(ot.MustNewTag("COLR"))
-	if colr, err := tables.ParseCOLR(raw); err == nil {
+	if colr, err := parseCOLR(raw); err == nil {
 		out.COLR = &colr
 		// color table without CPAL is broken
 		raw, _ = ld.RawTable(ot.MustNewTag("CPAL"))

@@ -12,17 +12,20 @@ func TestCOLR(t *testing.T) {
 	tu.AssertNoErr(t, err)
 	tu.Assert(t, len(colr.baseGlyphRecords) == 0)
 	tu.Assert(t, len(colr.layerRecords) == 0)
-	tu.Assert(t, len(colr.baseGlyphList.paintRecords) == 3845)
-	tu.Assert(t, colr.baseGlyphList.paintRecords[0].Paint == PaintColrLayers{1, 3, 47625})
+	tu.Assert(t, colr.baseGlyphList.count() == 3845)
+	first, err := colr.baseGlyphList.paint(0)
+	tu.AssertNoErr(t, err)
+	tu.Assert(t, first == PaintColrLayers{1, 3, 47625})
 	tu.Assert(t, colr.ClipList.clips[0].ClipBox == ClipBoxFormat1{1, 480, 192, 800, 512})
 	tu.Assert(t, colr.VarIndexMap == nil && colr.ItemVariationStore == nil)
-	tu.Assert(t, len(colr.LayerList.paintTables) == 69264)
+	tu.Assert(t, colr.LayerList.count() == 69264)
 
 	clipBox, ok := colr.ClipList.Search(87)
 	tu.Assert(t, ok && clipBox == ClipBoxFormat1{1, 64, -224, 1216, 928})
 
 	// reference from fonttools
-	paint := colr.LayerList.paintTables[6]
+	paint, err := colr.LayerList.paint(6)
+	tu.AssertNoErr(t, err)
 	transform, ok := paint.(PaintTransform)
 	tu.Assert(t, ok)
 	_, innerOK := transform.Paint.(PaintGlyph)
@@ -39,8 +42,10 @@ func TestCOLR(t *testing.T) {
 	tu.Assert(t, ok && ok2)
 	tu.Assert(t, asColrLayers == PaintColrLayers{1, 9, 2427})
 
-	for _, paint := range colr.baseGlyphList.paintRecords {
-		if layers, ok := paint.Paint.(PaintColrLayers); ok {
+	for i := range colr.baseGlyphList.count() {
+		paint, err := colr.baseGlyphList.paint(i)
+		tu.AssertNoErr(t, err)
+		if layers, ok := paint.(PaintColrLayers); ok {
 			l, err := colr.LayerList.Resolve(layers)
 			tu.AssertNoErr(t, err)
 			tu.Assert(t, len(l) == int(layers.NumLayers))
