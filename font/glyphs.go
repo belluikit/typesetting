@@ -4,7 +4,6 @@ package font
 
 import (
 	"bytes"
-	"encoding/binary"
 	"fmt"
 	"image"
 	"image/jpeg"
@@ -311,24 +310,6 @@ var (
 	// tagJPG identifies bitmap glyph with jpg format
 	tagJPG = ot.MustNewTag("jpg ")
 )
-
-// strikeGlyph return the data for [glyph], or a zero value if not found.
-func strikeGlyph(b *tables.Strike, glyph gID, recursionLevel int) tables.BitmapGlyphData {
-	const maxRecursionLevel = 8
-
-	if int(glyph) >= len(b.GlyphDatas) {
-		return tables.BitmapGlyphData{}
-	}
-	out := b.GlyphDatas[glyph]
-	if out.GraphicType == dupe {
-		if len(out.Data) < 2 || recursionLevel > maxRecursionLevel {
-			return tables.BitmapGlyphData{}
-		}
-		glyph = gID(binary.BigEndian.Uint16(out.Data))
-		return strikeGlyph(b, glyph, recursionLevel+1)
-	}
-	return out
-}
 
 // decodeBitmapConfig parse the data to find the width and height
 func decodeBitmapConfig(b tables.BitmapGlyphData) (width, height int, format BitmapFormat, err error) {

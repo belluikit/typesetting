@@ -187,6 +187,30 @@ func (pr *Loader) RawTableTo(tag Tag, dst []byte) ([]byte, error) {
 	return pr.findTableBuffer(s, dst)
 }
 
+// TableReader returns a reader over the content of the table [tag], without
+// reading it. Reads through it go to the [Resource] the loader was built
+// from, which must therefore stay readable while the reader is used.
+//
+// An error is returned if the table is missing, if it is compressed (WOFF),
+// or if its range is not inside the resource.
+func (pr *Loader) TableReader(tag Tag) (*io.SectionReader, error) {
+	s, found := pr.tables[tag]
+	if !found {
+		return nil, fmt.Errorf("missing table %s", tag)
+	}
+	if s.length != 0 && s.length < s.zLength {
+		return nil, fmt.Errorf("table %s is compressed", tag)
+	}
+	size, err := pr.file.Seek(0, io.SeekEnd)
+	if err != nil {
+		return nil, err
+	}
+	if end := int64(s.offset) + int64(s.length); end > size {
+		return nil, fmt.Errorf("table %s ends at %d, past the end of the resource (%d)", tag, end, size)
+	}
+	return io.NewSectionReader(pr.file, int64(s.offset), int64(s.length)), nil
+}
+
 func parseOneFont(file Resource, offset uint32, relativeOffset bool) (parser *Loader, err error) {
 	_, err = file.Seek(int64(offset), io.SeekStart)
 	if err != nil {

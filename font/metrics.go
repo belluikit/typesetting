@@ -334,15 +334,15 @@ func (f *Font) getExtentsFromBitmap(glyph gID, xPpem, yPpem uint16) (GlyphExtent
 	if subtable == nil {
 		return GlyphExtents{}, false
 	}
-	image := subtable.image(glyph)
-	if image == nil {
+	metrics, ok := subtable.metrics(glyph)
+	if !ok {
 		return GlyphExtents{}, false
 	}
 	extents := GlyphExtents{
-		XBearing: float32(image.metrics.BearingX),
-		YBearing: float32(image.metrics.BearingY),
-		Width:    float32(image.metrics.Width),
-		Height:   -float32(image.metrics.Height),
+		XBearing: float32(metrics.BearingX),
+		YBearing: float32(metrics.BearingY),
+		Width:    float32(metrics.Width),
+		Height:   -float32(metrics.Height),
 	}
 
 	/* convert to font units. */
@@ -357,17 +357,17 @@ func (f *Font) getExtentsFromBitmap(glyph gID, xPpem, yPpem uint16) (GlyphExtent
 
 func (f *Font) getExtentsFromSbix(glyph gID, xPpem, yPpem uint16) (GlyphExtents, bool) {
 	strike := f.sbix.chooseStrike(xPpem, yPpem)
-	if strike == nil || strike.Ppem == 0 {
+	if strike == nil || strike.ppem == 0 {
 		return GlyphExtents{}, false
 	}
-	data := strikeGlyph(strike, glyph, 0)
+	data := f.sbix.glyph(strike, glyph, 0)
 	if data.GraphicType == 0 {
 		return GlyphExtents{}, false
 	}
 	extents, ok := bitmapGlyphExtents(data)
 
 	/* convert to font units. */
-	scale := float32(f.upem) / float32(strike.Ppem)
+	scale := float32(f.upem) / float32(strike.ppem)
 	extents.XBearing *= scale
 	extents.YBearing *= scale
 	extents.Width *= scale
