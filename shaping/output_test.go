@@ -7,11 +7,11 @@ import (
 	"reflect"
 	"testing"
 
-	hd "github.com/go-text/typesetting-utils/harfbuzz"
 	"github.com/belluikit/typesetting/di"
 	"github.com/belluikit/typesetting/font"
 	"github.com/belluikit/typesetting/language"
 	tu "github.com/belluikit/typesetting/testutils"
+	hd "github.com/go-text/typesetting-utils/harfbuzz"
 	"golang.org/x/image/math/fixed"
 )
 

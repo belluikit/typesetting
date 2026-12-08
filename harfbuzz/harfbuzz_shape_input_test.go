@@ -9,10 +9,10 @@ import (
 	"strings"
 	"testing"
 
-	td "github.com/go-text/typesetting-utils/harfbuzz"
 	"github.com/belluikit/typesetting/font"
 	"github.com/belluikit/typesetting/language"
 	tu "github.com/belluikit/typesetting/testutils"
+	td "github.com/go-text/typesetting-utils/harfbuzz"
 )
 
 // collectTests walk through the tests directories, parsing .tests files

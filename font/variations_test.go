@@ -10,10 +10,10 @@ import (
 	"reflect"
 	"testing"
 
-	td "github.com/go-text/typesetting-utils/opentype"
 	ot "github.com/belluikit/typesetting/font/opentype"
 	"github.com/belluikit/typesetting/font/opentype/tables"
 	tu "github.com/belluikit/typesetting/testutils"
+	td "github.com/go-text/typesetting-utils/opentype"
 )
 
 // ported from harfbuzz/test/api/test-var-coords.c Copyright © 2019 Ebrahim Byagowi
