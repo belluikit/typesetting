@@ -332,10 +332,10 @@ func (e errGlyphOutOfRange) Error() string {
 
 // apply variation when needed
 func (f *Face) glyphDataFromGlyf(glyph gID) (GlyphOutline, error) {
-	if int(glyph) >= len(f.glyf) {
+	points := f.getPointsForGlyph(glyph)
+	if len(points) < phantomCount { // out of range, or unreadable
 		return GlyphOutline{}, errGlyphOutOfRange(glyph)
 	}
-	points := f.getPointsForGlyph(glyph)
 	segments := buildSegments(points[:len(points)-phantomCount])
 	return GlyphOutline{Segments: segments}, nil
 }

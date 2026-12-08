@@ -58,11 +58,13 @@ const maxCompositeNesting = 20 // protect against malicious fonts
 func (f *Face) getPointsForGlyphRec(gid tables.GlyphID, currentDepth int, currentGlyphs glyphSet, allPoints *[]contourPoint /* OUT */) {
 	// adapted from harfbuzz/src/OT/glyf/Glyph.hh
 
-	if currentDepth > maxCompositeNesting || int(gid) >= len(f.glyf) {
+	if currentDepth > maxCompositeNesting {
 		return
 	}
-
-	g := f.glyf[gid]
+	g, ok := f.glyf.glyph(gid)
+	if !ok {
+		return
+	}
 
 	var points []contourPoint
 	if data, ok := g.Data.(tables.SimpleGlyph); ok {
@@ -205,10 +207,10 @@ func extentsFromPoints(allPoints []contourPoint) (ext GlyphExtents) {
 // walk through the contour points of the given glyph to compute its extends and its phantom points
 // As an optimization, if `computeExtents` is false, the extents computation is skipped (a zero value is returned).
 func (f *Face) getGlyfPoints(gid tables.GlyphID, computeExtents bool) (ext GlyphExtents, ph [phantomCount]contourPoint) {
-	if int(gid) >= len(f.glyf) {
+	allPoints := f.getPointsForGlyph(gid)
+	if len(allPoints) < phantomCount { // out of range, or unreadable
 		return
 	}
-	allPoints := f.getPointsForGlyph(gid)
 
 	copy(ph[:], allPoints[len(allPoints)-phantomCount:])
 

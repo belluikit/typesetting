@@ -1,11 +1,32 @@
 package tables
 
 import (
+	"encoding/binary"
 	"fmt"
 	"sort"
 )
 
+// ParseCOLR parses a 'COLR' table of version 0 or 1, and checks that every
+// paint of a version 1 table can be parsed.
+//
+// The table's paints are kept as bytes, in src, and a glyph's paint graph is
+// parsed when [COLR1.Search] or [LayerList.Resolve] asks for it. The parsed
+// graph of a colour emoji font is about four times the size of its table
+// (#9). src must therefore not be modified while the result is used.
 func ParseCOLR(src []byte) (COLR1, error) {
+	out, err := ParseCOLRUnchecked(src)
+	if err != nil {
+		return out, err
+	}
+	return out, out.checkPaints()
+}
+
+// ParseCOLRUnchecked is like [ParseCOLR], but does not parse the paints. A
+// paint that cannot be parsed, for which ParseCOLR refuses the whole table,
+// only leaves its glyph without colour data: [COLR1.Search] reports it
+// missing, and [LayerList.Resolve] returns an error for a layer list that
+// includes it.
+func ParseCOLRUnchecked(src []byte) (COLR1, error) {
 	header, _, err := parseColr0(src)
 	if err != nil {
 		return COLR1{}, err
@@ -19,6 +40,22 @@ func ParseCOLR(src []byte) (COLR1, error) {
 	default:
 		return COLR1{}, fmt.Errorf("unsupported version for COLR: %d", header.Version)
 	}
+}
+
+// checkPaints parses every paint of the base glyph list and of the layer
+// list, returning the first error.
+func (cl *COLR1) checkPaints() error {
+	for i := range cl.baseGlyphList.count() {
+		if _, err := cl.baseGlyphList.paint(i); err != nil {
+			return fmt.Errorf("reading COLR1: %s", err)
+		}
+	}
+	for i := range cl.LayerList.count() {
+		if _, err := cl.LayerList.paint(i); err != nil {
+			return fmt.Errorf("reading COLR1: %s", err)
+		}
+	}
+	return nil
 }
 
 // https://learn.microsoft.com/en-us/typography/opentype/spec/colr#colr-table-formats
@@ -76,39 +113,130 @@ type Layer struct {
 	PaletteIndex uint16  // Index (base 0) for a palette entry in the CPAL table.
 }
 
+// baseGlyphList is the BaseGlyphList table: a uint32 count, then records
+// sorted by glyph ID, each a GlyphID and an Offset32, from the start of the
+// list, to the glyph's Paint table. data runs from the start of the list to
+// the end of the 'COLR' table, and a paint is parsed from it when asked for.
 type baseGlyphList struct {
-	paintRecords []baseGlyphPaintRecord `arrayCount:"FirstUint32"` // numBaseGlyphPaintRecords
+	data []byte `isOpaque:"" subsliceStart:"AtStart"`
+}
+
+const baseGlyphPaintRecordSize = 6 // GlyphID, Offset32
+
+// parseData checks that the records fit in src.
+func (bl *baseGlyphList) parseData(src []byte) error {
+	if L := len(src); L < 4 {
+		return fmt.Errorf("EOF: expected length: 4, got %d", L)
+	}
+	count := int64(binary.BigEndian.Uint32(src))
+	if L, E := int64(len(src)), 4+count*baseGlyphPaintRecordSize; L < E {
+		return fmt.Errorf("EOF: expected length: %d, got %d", E, L)
+	}
+	bl.data = src
+	return nil
+}
+
+// count returns the number of records; parseData checked that they fit.
+func (bl baseGlyphList) count() int {
+	if len(bl.data) < 4 {
+		return 0
+	}
+	return int(binary.BigEndian.Uint32(bl.data))
+}
+
+func (bl baseGlyphList) glyph(i int) GlyphID {
+	return binary.BigEndian.Uint16(bl.data[4+i*baseGlyphPaintRecordSize:])
+}
+
+// paint parses the Paint table of the i-th record. A null offset gives a nil
+// paint, as it gave when the records were parsed with the list.
+func (bl baseGlyphList) paint(i int) (PaintTable, error) {
+	offset := int(binary.BigEndian.Uint32(bl.data[4+i*baseGlyphPaintRecordSize+2:]))
+	return parsePaintAt(bl.data, offset, "baseGlyphPaintRecord")
 }
 
 func (bl baseGlyphList) paintForGlyph(gi GlyphID) (PaintTable, bool) {
-	num := len(bl.paintRecords)
-	idx := sort.Search(num, func(i int) bool { return gi <= bl.paintRecords[i].GlyphID })
-	if idx >= num {
+	num := bl.count()
+	idx := sort.Search(num, func(i int) bool { return gi <= bl.glyph(i) })
+	if idx >= num || bl.glyph(idx) != gi {
 		return nil, false
 	}
-	entry := bl.paintRecords[idx]
-	if gi != entry.GlyphID {
+	paint, err := bl.paint(idx)
+	if err != nil {
 		return nil, false
 	}
-	return entry.Paint, true
+	return paint, true
 }
 
-type baseGlyphPaintRecord struct {
-	GlyphID GlyphID    // Glyph ID of the base glyph.
-	Paint   PaintTable `offsetSize:"Offset32" offsetRelativeTo:"Parent"` // Offset to a Paint table, from beginning of BaseGlyphList table.
+// parsePaintAt parses the Paint table at offset in src, or returns nil for a
+// null offset.
+func parsePaintAt(src []byte, offset int, context string) (PaintTable, error) {
+	if offset == 0 { // a null offset
+		return nil, nil
+	}
+	if L := len(src); L < offset {
+		return nil, fmt.Errorf("reading %s: EOF: expected length: %d, got %d", context, offset, L)
+	}
+	paint, _, err := ParsePaintTable(src[offset:])
+	if err != nil {
+		return nil, fmt.Errorf("reading %s: %s", context, err)
+	}
+	return paint, nil
 }
 
+// LayerList is the LayerList table: a uint32 count, then an Offset32, from
+// the start of the list, to each layer's Paint table. data runs from the
+// start of the list to the end of the 'COLR' table, and a layer's paint is
+// parsed from it when [LayerList.Resolve] asks for it.
 type LayerList struct {
-	paintTables []PaintTable `arrayCount:"FirstUint32" offsetsArray:"Offset32"` // Offsets to Paint tables, from beginning of LayerList table.
+	data []byte `isOpaque:"" subsliceStart:"AtStart"`
 }
 
-// Resolve returns an error for invalid (out of bounds) indices
+// parseData checks that the offsets fit in src.
+func (ll *LayerList) parseData(src []byte) error {
+	if L := len(src); L < 4 {
+		return fmt.Errorf("EOF: expected length: 4, got %d", L)
+	}
+	count := int64(binary.BigEndian.Uint32(src))
+	if L, E := int64(len(src)), 4+count*4; L < E {
+		return fmt.Errorf("EOF: expected length: %d, got %d", E, L)
+	}
+	ll.data = src
+	return nil
+}
+
+// count returns the number of layers; parseData checked that their offsets
+// fit.
+func (ll LayerList) count() int {
+	if len(ll.data) < 4 {
+		return 0
+	}
+	return int(binary.BigEndian.Uint32(ll.data))
+}
+
+// paint parses the Paint table of layer i, or returns nil for a null offset.
+func (ll LayerList) paint(i int) (PaintTable, error) {
+	offset := int(binary.BigEndian.Uint32(ll.data[4+4*i:]))
+	return parsePaintAt(ll.data, offset, "LayerList")
+}
+
+// Resolve parses the paints of the layers [paint] refers to. It returns an
+// error for invalid (out of bounds) indices, and for a layer whose paint
+// cannot be parsed, which only a table from [ParseCOLRUnchecked] may hold.
 func (ll LayerList) Resolve(paint PaintColrLayers) ([]PaintTable, error) {
-	last := paint.FirstLayerIndex + uint32(paint.NumLayers)
-	if L := len(ll.paintTables); int(last) > L {
+	last := uint64(paint.FirstLayerIndex) + uint64(paint.NumLayers)
+	if L := ll.count(); last > uint64(L) {
 		return nil, fmt.Errorf("out of bounds PaintColrLayers: expected %d, got %d", last, L)
 	}
-	return ll.paintTables[paint.FirstLayerIndex:last], nil
+	out := make([]PaintTable, paint.NumLayers)
+	for i := range out {
+		var err error
+		out[i], err = ll.paint(int(paint.FirstLayerIndex) + i)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 type ClipList struct {

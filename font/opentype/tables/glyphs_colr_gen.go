@@ -441,37 +441,12 @@ func ParseItemVariationData(src []byte) (ItemVariationData, int, error) {
 func ParseLayerList(src []byte) (LayerList, int, error) {
 	var item LayerList
 	n := 0
-	if L := len(src); L < 4 {
-		return item, 0, fmt.Errorf("reading LayerList: "+"EOF: expected length: 4, got %d", L)
-	}
-	arrayLengthPaintTables := int(binary.BigEndian.Uint32(src[0:]))
-	n += 4
-
 	{
 
-		if L := len(src); L < 4+arrayLengthPaintTables*4 {
-			return item, 0, fmt.Errorf("reading LayerList: "+"EOF: expected length: %d, got %d", 4+arrayLengthPaintTables*4, L)
+		err := item.parseData(src[:])
+		if err != nil {
+			return item, 0, fmt.Errorf("reading LayerList: %s", err)
 		}
-
-		item.paintTables = make([]PaintTable, arrayLengthPaintTables) // allocation guarded by the previous check
-		for i := range item.paintTables {
-			offset := int(binary.BigEndian.Uint32(src[4+i*4:]))
-			// ignore null offsets
-			if offset == 0 {
-				continue
-			}
-
-			if L := len(src); L < offset {
-				return item, 0, fmt.Errorf("reading LayerList: "+"EOF: expected length: %d, got %d", offset, L)
-			}
-
-			var err error
-			item.paintTables[i], _, err = ParsePaintTable(src[offset:])
-			if err != nil {
-				return item, 0, fmt.Errorf("reading LayerList: %s", err)
-			}
-		}
-		n += arrayLengthPaintTables * 4
 	}
 	return item, n, nil
 }
@@ -1712,54 +1687,11 @@ func (item *baseGlyph) mustParse(src []byte) {
 func parseBaseGlyphList(src []byte) (baseGlyphList, int, error) {
 	var item baseGlyphList
 	n := 0
-	if L := len(src); L < 4 {
-		return item, 0, fmt.Errorf("reading baseGlyphList: "+"EOF: expected length: 4, got %d", L)
-	}
-	arrayLengthPaintRecords := int(binary.BigEndian.Uint32(src[0:]))
-	n += 4
-
 	{
 
-		offset := 4
-		for i := 0; i < arrayLengthPaintRecords; i++ {
-			elem, read, err := parseBaseGlyphPaintRecord(src[offset:], src)
-			if err != nil {
-				return item, 0, fmt.Errorf("reading baseGlyphList: %s", err)
-			}
-			item.paintRecords = append(item.paintRecords, elem)
-			offset += read
-		}
-		n = offset
-	}
-	return item, n, nil
-}
-
-func parseBaseGlyphPaintRecord(src []byte, parentSrc []byte) (baseGlyphPaintRecord, int, error) {
-	var item baseGlyphPaintRecord
-	n := 0
-	if L := len(src); L < 6 {
-		return item, 0, fmt.Errorf("reading baseGlyphPaintRecord: "+"EOF: expected length: 6, got %d", L)
-	}
-	_ = src[5] // early bound checking
-	item.GlyphID = binary.BigEndian.Uint16(src[0:])
-	offsetPaint := int(binary.BigEndian.Uint32(src[2:]))
-	n += 6
-
-	{
-		if offsetPaint != 0 { // ignore null offset
-			if L := len(parentSrc); L < offsetPaint {
-				return item, 0, fmt.Errorf("reading baseGlyphPaintRecord: "+"EOF: expected length: %d, got %d", offsetPaint, L)
-			}
-
-			var (
-				err  error
-				read int
-			)
-			item.Paint, read, err = ParsePaintTable(parentSrc[offsetPaint:])
-			if err != nil {
-				return item, 0, fmt.Errorf("reading baseGlyphPaintRecord: %s", err)
-			}
-			offsetPaint += read
+		err := item.parseData(src[:])
+		if err != nil {
+			return item, 0, fmt.Errorf("reading baseGlyphList: %s", err)
 		}
 	}
 	return item, n, nil
