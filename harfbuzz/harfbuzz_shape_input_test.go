@@ -158,7 +158,7 @@ func newTestInput(t testing.TB, options string) testInput {
 	flags.BoolVar(&so.eot, "eot", false, "Treat text as end-of-paragraph")
 	flags.BoolVar(&so.removeDefaultIgnorables, "remove-default-ignorables", false, "Remove Default-Ignorable characters")
 	flags.BoolVar(&so.preserveDefaultIgnorables, "preserve-default-ignorables", false, "Preserve Default-Ignorable characters")
-	notFoundVariationSelector := flags.Int("not-found-variation-selector-glyph", 0xFFFFFFFF, "Glyph value to replace not-found variation-selector characters with")
+	notFoundVariationSelector := flags.Uint64("not-found-variation-selector-glyph", 0xFFFFFFFF, "Glyph value to replace not-found variation-selector characters with")
 	flags.Func("cluster-level", "Cluster merging level (0/1/2, default: 0)", func(s string) error {
 		l, err := strconv.Atoi(s)
 		if err != nil {
@@ -191,6 +191,9 @@ func newTestInput(t testing.TB, options string) testInput {
 	err := flags.Parse(strings.Split(options, " "))
 	tu.AssertNoErr(t, err)
 
+	// a glyph ID is 32 bits, so the flag is read as Uint64: an int can not
+	// hold the default, 0xFFFFFFFF, on a 32-bit platform (#23)
+	tu.AssertC(t, *notFoundVariationSelector <= 0xFFFFFFFF, "not-found-variation-selector-glyph is not a glyph ID")
 	so.notFoundVariationSelector = GID(*notFoundVariationSelector)
 	if *ned {
 		fmtOpts.hideClusters = true
