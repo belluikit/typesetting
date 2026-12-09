@@ -52,6 +52,19 @@ func (mc *MorxChainSubtable) parseEnd(src []byte, _ int) (int, error) {
 	if L := len(src); L < int(mc.length) {
 		return 0, fmt.Errorf("EOF: expected length: %d, got %d", mc.length, L)
 	}
+	// The generated parser hands a subtable the rest of the whole morx table.
+	// A ligature subtable's lists have no count of their own and run to the
+	// end of the subtable, so they are read here, where its length is known
+	// (#20).
+	if lig, ok := mc.Data.(MorxSubtableLigature); ok {
+		if mc.length < 12 {
+			return 0, fmt.Errorf("invalid morx subtable length %d (shorter than its header)", mc.length)
+		}
+		if err := lig.parseLists(src[12:mc.length]); err != nil {
+			return 0, err
+		}
+		mc.Data = lig
+	}
 	return int(mc.length), nil
 }
 
@@ -150,9 +163,33 @@ const (
 	MLActionOffset = 0x3FFFFFFF
 )
 
+// The generated parser calls parseLigActions, parseComponents and
+// parseLigatures with src running to the end of the whole morx table, not of
+// this subtable, and a ligature list has no count: read to the end of src, it
+// would take in every subtable after this one (#20). So these three hooks read
+// nothing, and [MorxChainSubtable.parseEnd] calls parseLists with the
+// subtable's own bytes.
+func (lig *MorxSubtableLigature) parseLigActions([]byte, int) error { return nil }
+
+func (lig *MorxSubtableLigature) parseComponents([]byte, int) error { return nil }
+
+func (lig *MorxSubtableLigature) parseLigatures([]byte, int) error { return nil }
+
+// parseLists reads the action, component and ligature lists from src, the
+// subtable after its 12-byte header and no further.
+func (lig *MorxSubtableLigature) parseLists(src []byte) error {
+	if err := lig.readLigActions(src); err != nil {
+		return err
+	}
+	if err := lig.readComponents(src); err != nil {
+		return err
+	}
+	return lig.readLigatures(src)
+}
+
 // the LigActions length is not specified. Instead, we have to parse uint32 one by one
 // until we reach last action or reach EOF
-func (lig *MorxSubtableLigature) parseLigActions(src []byte, _ int) error {
+func (lig *MorxSubtableLigature) readLigActions(src []byte) error {
 	// fetch the maximum start index
 	maxIndex := -1
 	for _, entry := range lig.Entries {
@@ -182,7 +219,7 @@ func (lig *MorxSubtableLigature) parseLigActions(src []byte, _ int) error {
 	return nil
 }
 
-func (lig *MorxSubtableLigature) parseComponents(src []byte, _ int) error {
+func (lig *MorxSubtableLigature) readComponents(src []byte) error {
 	// we rely on offset being sorted, which seems to be the case in practice
 	if lig.componentOffset > lig.ligatureOffset {
 		return errors.New("unsupported non sorted offsets")
@@ -199,7 +236,7 @@ func (lig *MorxSubtableLigature) parseComponents(src []byte, _ int) error {
 	return nil
 }
 
-func (lig *MorxSubtableLigature) parseLigatures(src []byte, _ int) error {
+func (lig *MorxSubtableLigature) readLigatures(src []byte) error {
 	if L := len(src); L < int(lig.ligatureOffset) {
 		return fmt.Errorf("EOF: expected length: %d, got %d", lig.ligatureOffset, L)
 	}
