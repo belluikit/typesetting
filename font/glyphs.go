@@ -9,6 +9,7 @@ import (
 	"image/jpeg"
 	"image/png"
 
+	"github.com/belluikit/typesetting/font/emjc"
 	ot "github.com/belluikit/typesetting/font/opentype"
 	"github.com/belluikit/typesetting/font/opentype/tables"
 	"golang.org/x/image/tiff"
@@ -311,6 +312,8 @@ var (
 	tagTIFF = ot.MustNewTag("tiff")
 	// tagJPG identifies bitmap glyph with jpg format
 	tagJPG = ot.MustNewTag("jpg ")
+	// tagEMJC identifies bitmap glyph with emjc format (#18)
+	tagEMJC = ot.MustNewTag("emjc")
 )
 
 // decodeBitmapConfig parse the data to find the width and height
@@ -326,6 +329,9 @@ func decodeBitmapConfig(b tables.BitmapGlyphData) (width, height int, format Bit
 	case tagJPG:
 		format = JPG
 		config, err = jpeg.DecodeConfig(bytes.NewReader(b.Data))
+	case tagEMJC:
+		format = EMJC
+		config, err = emjc.DecodeConfig(bytes.NewReader(b.Data))
 	default:
 		err = fmt.Errorf("unsupported graphic type in sbix table: %s", b.GraphicType)
 	}
