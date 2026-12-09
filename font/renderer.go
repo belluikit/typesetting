@@ -83,7 +83,7 @@ type GlyphBitmap struct {
 
 // BitmapFormat identifies the format on the glyph
 // raw data. Across the various font files, many formats
-// may be encountered : black and white bitmaps, PNG, TIFF, JPG.
+// may be encountered : black and white bitmaps, PNG, TIFF, JPG, emjc.
 type BitmapFormat uint8
 
 const (
@@ -101,6 +101,11 @@ const (
 	// BlackAndWhiteBitAligned is the same as [BlackAndWhite], but
 	// each row is padded to a byte boundary.
 	BlackAndWhiteByteAligned
+	// The [GlyphBitmap.Data] slice stores an emjc encoded image, the
+	// compressed format of Apple Color Emoji on iOS. Package
+	// [github.com/belluikit/typesetting/font/emjc] decodes it, and registers
+	// it with [image.Decode].
+	EMJC
 )
 
 // BitmapSize expose the size of bitmap glyphs.

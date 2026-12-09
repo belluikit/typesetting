@@ -301,3 +301,48 @@ func TestSbixDupeRecords(t *testing.T) {
 	tu.Assert(t, sb.glyph(st, 2, 0).GraphicType == 0)
 	assertSbixMatchesOracle(t, "dupe records", sb, table, numGlyphs)
 }
+
+// An 'emjc' record, Apple Color Emoji's format on iOS, is a bitmap glyph of
+// format EMJC with its size from the record's header, and a record whose
+// header is not emjc is no glyph (#18).
+func TestSbixEmjcRecord(t *testing.T) {
+	emjcHeader := func(magic string, w, h uint16) []byte {
+		b := make([]byte, 16)
+		copy(b, magic)
+		binary.LittleEndian.PutUint16(b[8:], w)
+		binary.LittleEndian.PutUint16(b[10:], h)
+		return b
+	}
+	records := [][]byte{
+		sbixRecord("emjc", emjcHeader("emj1", 3, 2)),
+		sbixRecord("emjc", emjcHeader("emj0", 3, 2)),
+		sbixRecord("emjc", emjcHeader("emj1", 0, 2)),
+		sbixRecord("emjc", []byte("emj1")),
+	}
+	numGlyphs := len(records)
+	strikeStart := uint32(12)
+	offsets := make([]uint32, numGlyphs+1)
+	offsets[0] = 4 + 4*uint32(numGlyphs+1)
+	for i, r := range records {
+		offsets[i+1] = offsets[i] + uint32(len(r))
+	}
+	table := buildSbix(1, strikeStart, offsets, int(strikeStart+offsets[numGlyphs]))
+	pos := int(strikeStart + offsets[0])
+	for _, r := range records {
+		pos += copy(table[pos:], r)
+	}
+	sb, err := loadSbix(bytes.NewReader(table), int64(len(table)), numGlyphs)
+	tu.AssertNoErr(t, err)
+
+	got, err := sb.glyphData(0, 0, 0)
+	tu.AssertNoErr(t, err)
+	tu.Assert(t, got.Format == EMJC && got.Width == 3 && got.Height == 2)
+	tu.Assert(t, bytes.Equal(got.Data, records[0][8:]))
+	ext, ok := bitmapGlyphExtents(sb.glyph(&sb.strikes[0], 0, 0))
+	tu.Assert(t, ok && ext.Width == 3 && ext.Height == -2)
+
+	for gid := 1; gid < numGlyphs; gid++ {
+		_, err := sb.glyphData(gID(gid), 0, 0)
+		tu.Assert(t, err != nil)
+	}
+}
