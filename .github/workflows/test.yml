@@ -24,3 +24,18 @@ jobs:
     
     - name: Build without tests
       run: go build ./...
+
+  # the whole suite on a 32-bit platform, where an int is 32 bits (#23): an
+  # amd64 Linux machine runs 386 binaries
+  test-386:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - uses: actions/setup-go@v7
+      with:
+        go-version: stable
+
+    - name: Test
+      run: GOARCH=386 go test ./...
