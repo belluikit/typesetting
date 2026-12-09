@@ -281,10 +281,15 @@ func parseIndexContent(src []byte, header indexStart) ([][]byte, int, error) {
 		return nil, 0, nil
 	}
 	oSize := int(header.offSize)
-	offsetArraySize := int(header.count+1) * oSize
-	if L := len(src); L < offsetArraySize {
-		return nil, 0, fmt.Errorf("reading INDEX offsets: EOF: expected length: %d, got %d", offsetArraySize, L)
+	if oSize < 1 || 4 < oSize {
+		return nil, 0, fmt.Errorf("invalid offset size %d", oSize)
 	}
+	// in 64 bits: count+1 overflows a uint32, and its product with the
+	// offset size an int on 32-bit platforms (#23)
+	if size, L := (uint64(header.count)+1)*uint64(oSize), uint64(len(src)); L < size {
+		return nil, 0, fmt.Errorf("reading INDEX offsets: EOF: expected length: %d, got %d", size, L)
+	}
+	offsetArraySize := int(header.count+1) * oSize
 	out := make([][]byte, header.count)
 	data := src[offsetArraySize:]
 

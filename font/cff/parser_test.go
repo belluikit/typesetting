@@ -5,6 +5,7 @@ package cff
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"testing"
 
@@ -154,4 +155,21 @@ func TestIssue122(t *testing.T) {
 	// computed, even if the user has not activated variations
 	segments, _, _ := out.LoadGlyph(38, nil)
 	tu.Assert(t, len(segments) == 12)
+}
+
+// A CFF2 INDEX header is refused, not a panic, when its offset size is not
+// 1 to 4, or when its count of offsets can not fit in the bytes that follow
+// it. The count of the last case, times its offset size, overflows a 32-bit
+// int: on a 32-bit platform the length check passed, and allocating the
+// INDEX panicked (#23).
+func TestParseIndex2RefusesBadHeaders(t *testing.T) {
+	for _, header := range [][]byte{
+		{0, 0, 0, 1, 0, 1, 2, 3},                // offset size 0
+		{0, 0, 0, 1, 5, 0, 0, 0, 0, 1, 0, 0, 0}, // offset size 5
+		{0xdc, 0xc9, 0xa1, 0x65, 4, 0, 0, 0, 1}, // 3.7 billion offsets
+		{0xff, 0xff, 0xff, 0xff, 4, 0, 0, 0, 1}, // count+1 overflows a uint32
+	} {
+		_, err := parseIndex2(header, 0)
+		tu.AssertC(t, err != nil, fmt.Sprintf("%v", header))
+	}
 }
