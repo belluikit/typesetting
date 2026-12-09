@@ -120,19 +120,33 @@ func (fp *Footprint) isMonoHint() bool {
 func (fp *Footprint) loadFromDisk() (*font.Face, error) {
 	location := fp.Location
 
+	// Where files can be mapped, the face keeps its tables as slices of the
+	// mapping rather than as copies on the heap, and keeps no file open (#22).
+	if data, err := mapFile(location.File); err == nil {
+		return loadFace(location, ot.NewSlicedResource(data), func() {})
+	}
+
 	file, err := os.Open(location.File)
 	if err != nil {
 		return nil, err
 	}
+	// If the face reads from file after loading, it does for as long as it
+	// is used: the FontMap caches it, and the file is closed by its finalizer
+	// once the face is unreachable.
+	return loadFace(location, file, func() { file.Close() })
+}
 
-	loaders, err := ot.NewLoaders(file)
+// loadFace loads the face at location from res, and calls release once the
+// face is known not to read from res after loading.
+func loadFace(location Location, res ot.Resource, release func()) (*font.Face, error) {
+	loaders, err := ot.NewLoaders(res)
 	if err != nil {
-		file.Close()
+		release()
 		return nil, err
 	}
 
 	if index := int(location.Index); len(loaders) <= index {
-		file.Close()
+		release()
 		// this should only happen if the font file as changed
 		// since the last scan (very unlikely)
 		return nil, fmt.Errorf("invalid font index in collection: %d >= %d", index, len(loaders))
@@ -142,15 +156,12 @@ func (fp *Footprint) loadFromDisk() (*font.Face, error) {
 	// is drawn rather than its whole bitmap table ('sbix', 'CBDT') now (#7).
 	ft, err := font.NewFontLazy(loaders[location.Index])
 	if err != nil {
-		file.Close()
+		release()
 		return nil, fmt.Errorf("reading font at %s: %s", location.File, err)
 	}
 	if !ft.RetainsResource() {
-		file.Close()
+		release()
 	}
-	// Otherwise the face reads from file for as long as it is used: the
-	// FontMap caches it, and the file is closed by its finalizer once the
-	// face is unreachable.
 
 	return font.NewFace(ft), nil
 }

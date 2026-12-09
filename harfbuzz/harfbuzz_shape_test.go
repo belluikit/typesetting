@@ -123,7 +123,14 @@ func (fo *fontOpts) loadFont(t *testing.T) *Font {
 	f, err := td.Files.ReadFile(fo.fontRef.File)
 	tu.AssertNoErr(t, err)
 
-	fonts, err := ot.NewLoaders(bytes.NewReader(f))
+	// Where fontscan maps font files, read the font as it does: from a
+	// read-only mapping, so that the suite would stop on a write into a
+	// table while shaping (#22). Elsewhere its tables are copied.
+	var res ot.Resource = bytes.NewReader(f)
+	if tu.MapsFiles {
+		res = ot.NewSlicedResource(tu.MapReadOnly(t, f))
+	}
+	fonts, err := ot.NewLoaders(res)
 	tu.AssertNoErr(t, err)
 
 	tu.Assert(t, int(fo.fontRef.Index) < len(fonts))

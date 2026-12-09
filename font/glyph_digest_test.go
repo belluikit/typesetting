@@ -146,30 +146,42 @@ func digestGlyphs(face *Face) (n, outlines, colour int, digest string) {
 	h := sha256.New()
 	n = face.nGlyphs
 	for g := range n {
-		gid := GID(g)
-		fmt.Fprintf(h, "%d ", g)
-		if out, ok := face.GlyphDataOutline(gid); ok {
-			fmt.Fprintf(h, "outline %v ", out.Segments)
+		hasOutline, hasColour := digestGlyph(h, face, GID(g))
+		if hasOutline {
 			outlines++
 		}
-		ext, ok := face.GlyphExtents(gid)
-		fmt.Fprintf(h, "extents %v %v ", ext, ok)
-		fmt.Fprintf(h, "advance %v %v ", face.HorizontalAdvance(gid), face.VerticalAdvance(gid))
-		x, y := face.GlyphVOrigin(gid)
-		fmt.Fprintf(h, "vorigin %v %v ", x, y)
-		if face.COLR != nil {
-			if paint, ok := face.COLR.Search(tables.GlyphID(gid)); ok {
-				fmt.Fprint(h, "colr ")
-				colour++
-				digestPaint(h, face.COLR, paint, 0)
-			}
-			if box, ok := face.COLR.ClipList.Search(tables.GlyphID(gid)); ok {
-				fmt.Fprintf(h, "clip %#v ", box)
-			}
+		if hasColour {
+			colour++
 		}
-		fmt.Fprintln(h)
 	}
 	return n, outlines, colour, fmt.Sprintf("%x", h.Sum(nil)[:8])
+}
+
+// digestGlyph writes to h what digestGlyphs hashes for gid, and reports
+// whether gid has an outline and a colour paint.
+func digestGlyph(h hash.Hash, face *Face, gid GID) (outline, colour bool) {
+	fmt.Fprintf(h, "%d ", gid)
+	if out, ok := face.GlyphDataOutline(gid); ok {
+		fmt.Fprintf(h, "outline %v ", out.Segments)
+		outline = true
+	}
+	ext, ok := face.GlyphExtents(gid)
+	fmt.Fprintf(h, "extents %v %v ", ext, ok)
+	fmt.Fprintf(h, "advance %v %v ", face.HorizontalAdvance(gid), face.VerticalAdvance(gid))
+	x, y := face.GlyphVOrigin(gid)
+	fmt.Fprintf(h, "vorigin %v %v ", x, y)
+	if face.COLR != nil {
+		if paint, ok := face.COLR.Search(tables.GlyphID(gid)); ok {
+			fmt.Fprint(h, "colr ")
+			colour = true
+			digestPaint(h, face.COLR, paint, 0)
+		}
+		if box, ok := face.COLR.ClipList.Search(tables.GlyphID(gid)); ok {
+			fmt.Fprintf(h, "clip %#v ", box)
+		}
+	}
+	fmt.Fprintln(h)
+	return outline, colour
 }
 
 // digestPaint hashes paint and, for a PaintColrLayers, the layers it
